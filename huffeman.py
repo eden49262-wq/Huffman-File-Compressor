@@ -98,3 +98,20 @@ def build_tree(counts):
         Counter += 1
 
     return arr[0][3]
+
+def converting_ascii_to_binary(root):
+    binaries = {}
+
+    if root is None:
+        return binaries
+
+    def walking(Tree, binaries):
+        if Tree.is_leaf():
+            codes[Tree.key] = binaries
+            return
+
+        walking(Tree.left, binaries + "0")
+        walking(Tree.right, binaries + "1")
+
+    walking(root, "")
+    return binaries
