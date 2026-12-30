@@ -62,7 +62,7 @@ def push_parent_frequecy_sum(array, terms):
             break
 
 
-def build_tree(counts):
+def construct_tree(counts):
     if not counts:
         return None
     arr = []
@@ -105,11 +105,11 @@ def converting_ascii_to_binary(root):
     binaries = {}
 
     if root is None:
-        return binaries
+        return bit
 
     def walking(Tree, binaries):
         if Tree.is_leaf():
-            codes[Tree.key] = binaries
+            bit[Tree.key] = binaries
             return
 
         walking(Tree.left, binaries + "0")
@@ -127,3 +127,49 @@ def grouping_binaries(binaries):
         grouped.append(int(small_groups, 2))
 
     return bytes(grouped)
+
+def compressing(in_, out):
+    try:
+        with open(in_, "rb") as file:
+            inside_texts = file.read()
+    except OSError as error:
+        raise OSError(f"Failed to open or read '{in_}': {error}")
+
+    counts = counting(inside_texts)
+    root = construct_tree(counts)
+    results = converting_ascii_to_binary(root)
+
+    # Create the HUF1 header.
+    value_at_the_top = "HUF1\n"
+    value_at_the_top += str(len(counts)) + "\n"
+
+    for key in sorted(counts):
+        value_at_the_top += f"{key} {counts[key]}\n"
+
+    value_at_the_top = value_at_the_top.encode("ascii")
+
+    # Empty and single-byte files have no payload.
+    if len(counts) <= 1:
+        metaData = b""
+    else:
+        binaries = "".join(results[byte] for byte in inside_texts)
+        metaData = grouping_binaries(binaries)
+
+    converted_data = value_at_the_top + metaData
+
+    try:
+        with open(out, "wb") as file:
+            file.write(converted_data)
+    except OSError as error:
+        raise OSError(f"Failed to create or write '{out}': {error}")
+
+    original = len(inside_texts)
+    converted = len(converted_data)
+
+    if original == 0:
+        stored = None
+    else:
+        stored = 100 * (1 - converted / original)
+
+    return original, converted, stored
+
