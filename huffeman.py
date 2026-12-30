@@ -11,12 +11,12 @@ class Tree:
 
 
 def counting(data):
-    if isinstance(data, str):
-        data = data.encode("utf-8")
-
     counts = {}
     for i in data:
-        counts[i] = counts.get(i, 0) + 1
+        if i in counts:
+            counts[i] +=1
+        else:
+            counts[i]=1
     return counts
 
 
@@ -133,13 +133,12 @@ def compressing(in_, out):
         with open(in_, "rb") as file:
             inside_texts = file.read()
     except OSError as error:
-        raise OSError(f"Failed to open or read '{in_}': {error}")
+        raise OSError("error")
 
     counts = counting(inside_texts)
     root = construct_tree(counts)
     results = converting_ascii_to_binary(root)
 
-    # Create the HUF1 header.
     value_at_the_top = "HUF1\n"
     value_at_the_top += str(len(counts)) + "\n"
 
@@ -147,8 +146,6 @@ def compressing(in_, out):
         value_at_the_top += f"{key} {counts[key]}\n"
 
     value_at_the_top = value_at_the_top.encode("ascii")
-
-    # Empty and single-byte files have no payload.
     if len(counts) <= 1:
         metaData = b""
     else:
