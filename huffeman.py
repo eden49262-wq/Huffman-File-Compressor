@@ -10,10 +10,12 @@ class Tree:
         return self.key is not None
 
 
-def counting(word):
+def counting(data):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+
     counts = {}
-    acsiiformofword = word.encode("utf-8")
-    for i in acsiiformofword:
+    for i in data:
         counts[i] = counts.get(i, 0) + 1
     return counts
 
@@ -115,3 +117,13 @@ def converting_ascii_to_binary(root):
 
     walking(root, "")
     return binaries
+
+def grouping_binaries(binaries):
+    grouped = bytearray()
+
+    for i in range(0, len(binaries), 8):
+        small_groups = binaries[i:i + 8]
+        small_groups = small_groups.ljust(8, "0")
+        grouped.append(int(small_groups, 2))
+
+    return bytes(grouped)
