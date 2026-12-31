@@ -20,16 +20,46 @@ def counting(data):
     return counts
 
 
-def pop_min(arr):
-    # look at every item and remember the smallest one
-    smallest = 0
-    for i in range(1, len(arr)):
-        if arr[i] < arr[smallest]:
-            smallest = i
+def heaping(arr, n, i):
+    smallest = i
+    left = 2 * i + 1
+    right = 2 * i + 2
 
-    smallestOne = arr[smallest]
-    del arr[smallest]
+    if left < n and arr[left] < arr[smallest]:
+        smallest = left
+    if right < n and arr[right] < arr[smallest]:
+        smallest = right
+    if smallest != i:
+        arr[smallest], arr[i] = arr[i], arr[smallest]
+        heaping(arr, n, smallest)
+
+
+def min_heap(arr):
+    n = len(arr)
+    for i in range(n // 2 - 1, -1, -1):
+        heaping(arr, n, i)
+    return arr
+
+
+def pop_min(arr):
+    smallestOne = arr[0]
+    last_item = arr.pop()
+    if arr:
+        arr[0] = last_item
+        heaping(arr, len(arr), 0)
     return smallestOne
+
+
+def push_parent_frequecy_sum(array, terms):
+    array.append(terms)
+    i = len(array) - 1
+    while i > 0:
+        parent = (i - 1) // 2
+        if array[i] < array[parent]:
+            array[i], array[parent] = array[parent], array[i]
+            i = parent
+        else:
+            break
 
 
 def construct_tree(counts):
@@ -43,6 +73,8 @@ def construct_tree(counts):
         tree = Tree(count, key, key=key)
         arr.append((count, key, Counter, tree))
         Counter += 1
+
+    min_heap(arr)
 
     while len(arr) > 1:
         first_pairs = pop_min(arr)
@@ -61,7 +93,10 @@ def construct_tree(counts):
             right=second_tree
         )
 
-        arr.append((total_counts, min_ascii_value, Counter, the_Whole_tree))
+        push_parent_frequecy_sum(
+            arr,
+            (total_counts, min_ascii_value, Counter, the_Whole_tree)
+        )
         Counter += 1
 
     return arr[0][3]
@@ -88,8 +123,7 @@ def grouping_binaries(binaries):
 
     for i in range(0, len(binaries), 8):
         small_groups = binaries[i:i + 8]
-        while len(small_groups) < 8:
-            small_groups = small_groups + "0"
+        small_groups = small_groups.ljust(8, "0")
         grouped.append(int(small_groups, 2))
 
     return bytes(grouped)
@@ -115,9 +149,7 @@ def compressing(in_, out):
     if len(counts) <= 1:
         metaData = b""
     else:
-        binaries = ""
-        for byte in inside_texts:
-            binaries = binaries + results[byte]
+        binaries = "".join(results[byte] for byte in inside_texts)
         metaData = grouping_binaries(binaries)
 
     converted_data = value_at_the_top + metaData
@@ -137,3 +169,4 @@ def compressing(in_, out):
         stored = 100 * (1 - converted / original)
 
     return original, converted, stored
+
