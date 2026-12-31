@@ -105,15 +105,15 @@ def converting_ascii_to_binary(root):
     binaries = {}
 
     if root is None:
-        return bit
+        return binaries
 
-    def walking(Tree, binaries):
-        if Tree.is_leaf():
-            bit[Tree.key] = binaries
+    def walking(node, path):
+        if node.is_leaf():
+            binaries[node.key] = path
             return
 
-        walking(Tree.left, binaries + "0")
-        walking(Tree.right, binaries + "1")
+        walking(node.left, path + "0")
+        walking(node.right, path + "1")
 
     walking(root, "")
     return binaries
@@ -133,7 +133,7 @@ def compressing(in_, out):
         with open(in_, "rb") as file:
             inside_texts = file.read()
     except OSError as error:
-        raise OSError("error")
+        raise OSError(f"Cannot read input: {error}")
 
     counts = counting(inside_texts)
     root = construct_tree(counts)
