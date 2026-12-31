@@ -1,8 +1,10 @@
 import argparse
 import sys
 
-from huffeman import compress_file
+from huffman import compressing
 from decompressor import decompress_file
+
+
 def main():
 
     cli = argparse.ArgumentParser(
@@ -30,7 +32,7 @@ def main():
 
         if options.operation == "compress":
 
-            original_src_size, archive, saved = compress_file(
+            original_src_size, archive, saved = compressing(
                 options.input_file,
                 options.output_file
             )
@@ -65,4 +67,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
