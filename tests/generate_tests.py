@@ -1,21 +1,18 @@
-from pathlib import Path
+import os
 
-TEST_FOLDER = Path(__file__).parent
+folder = os.path.dirname(os.path.abspath(__file__))
 
-(TEST_FOLDER / "empty.bin").write_bytes(b"")
 
-(TEST_FOLDER / "repeated_A.bin").write_bytes(b"A" * 1000)
+def make_file(name, stuff):
+    with open(os.path.join(folder, name), "wb") as file:
+        file.write(stuff)
 
-(TEST_FOLDER / "banana.bin").write_bytes(b"BANANA")
 
-(TEST_FOLDER / "equal_ABCD.bin").write_bytes(b"ABCD")
-
-(TEST_FOLDER / "binary_0_to_255.bin").write_bytes(
-    bytes(range(256))
-)
-
-(TEST_FOLDER / "banana_1000.bin").write_bytes(
-    b"BANANA" * 1000
-)
+make_file("empty.bin", b"")
+make_file("repeated_A.bin", b"A" * 1000)
+make_file("banana.bin", b"BANANA")
+make_file("equal_ABCD.bin", b"ABCD")
+make_file("binary_0_to_255.bin", bytes(range(256)))
+make_file("banana_1000.bin", b"BANANA" * 1000)
 
 print("All test files have been generated successfully!")
