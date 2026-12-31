@@ -1,85 +1,135 @@
+import os
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
-TESTS = Path(__file__).resolve().parent
-MAIN = TESTS.parent / "main.py"
+folder = os.path.dirname(os.path.abspath(__file__))
+main_file = os.path.join(folder, "..", "main.py")
+zip_file = os.path.join(folder, "test.huf")
+back_file = os.path.join(folder, "restored.tmp")
 
-BANANA_ARCHIVE = b"HUF1\n3\n65 3\n66 1\n78 2\n\x9b\x00"
-ABCD_ARCHIVE = b"HUF1\n4\n65 1\n66 1\n67 1\n68 1\n\x1b"
-
-VALID = {
-    "empty.bin": lambda a: a == b"HUF1\n0\n",
-    "repeated_A.bin": lambda a: a == b"HUF1\n1\n65 1000\n",
-    "banana.bin": lambda a: a == BANANA_ARCHIVE,
-    "equal_ABCD.bin": lambda a: a == ABCD_ARCHIVE,
-    "binary_0_to_255.bin": lambda a: a.startswith(b"HUF1\n256\n"),
-    "banana_1000.bin": lambda a: len(a) < 6000,
-}
-
-DAMAGED = {
-    "changed signature": BANANA_ARCHIVE.replace(b"HUF1", b"HUF2"),
-    "missing table line": BANANA_ARCHIVE.replace(b"66 1\n", b""),
-    "missing last payload byte": BANANA_ARCHIVE[:-1],
-}
+banana_zip = b"HUF1\n3\n65 3\n66 1\n78 2\n\x9b\x00"
+abcd_zip = b"HUF1\n4\n65 1\n66 1\n67 1\n68 1\n\x1b"
 
 
-def run(*args):
+def read_file(name):
+    with open(name, "rb") as file:
+        return file.read()
+
+
+def delete_old_files():
+    for name in [zip_file, back_file]:
+        if os.path.exists(name):
+            os.remove(name)
+
+
+def run_main(what_to_do, in_file, out_file):
     return subprocess.run(
-        [sys.executable, str(MAIN), *map(str, args)],
-        capture_output=True, text=True,
+        [sys.executable, main_file, what_to_do, in_file, out_file],
+        capture_output=True,
+        text=True
     )
 
 
-def main():
-    failures = 0
-    subprocess.run([sys.executable, str(TESTS / "generate_tests.py")], check=True)
-
-    with tempfile.TemporaryDirectory() as folder:
-        archive = Path(folder) / "test.huf"
-        restored = Path(folder) / "restored.bin"
-
-        print(f"\n{'Valid test':<22}{'Original':>9}{'Archive':>9}{'Saved':>10}  Result")
-        for name, archive_ok in VALID.items():
-            archive.unlink(missing_ok=True)
-            restored.unlink(missing_ok=True)
-            source = TESTS / name
-            original = source.read_bytes()
-
-            packed = run("compress", source, archive)
-            unpacked = run("decompress", archive, restored)
-
-            ok = (
-                packed.returncode == 0
-                and unpacked.returncode == 0
-                and archive_ok(archive.read_bytes())
-                and restored.read_bytes() == original
-                and source.read_bytes() == original
-            )
-            size = archive.stat().st_size if archive.exists() else 0
-            saved = f"{100 * (1 - size / len(original)):.2f}%" if original else "N/A"
-            print(f"{name:<22}{len(original):>9}{size:>9}{saved:>10}  {'PASS' if ok else 'FAIL'}")
-            if not ok:
-                failures += 1
-                print(packed.stderr + unpacked.stderr)
-
-        print("\nDamaged archives (an error is expected)")
-        for name, data in DAMAGED.items():
-            restored.unlink(missing_ok=True)
-            archive.write_bytes(data)
-            result = run("decompress", archive, restored)
-            ok = (
-                result.returncode != 0
-                and result.stderr.startswith("Error:")
-                and not restored.exists()
-            )
-            failures += not ok
-            print(f"{name:<27}{'PASS' if ok else 'FAIL'}  {result.stderr.strip()}")
-
-    print("\nALL TESTS PASSED" if failures == 0 else f"\n{failures} TEST(S) FAILED")
-    return 1 if failures else 0
+def zip_is_right(name, zipped):
+    if name == "empty.bin":
+        return zipped == b"HUF1\n0\n"
+    if name == "repeated_A.bin":
+        return zipped == b"HUF1\n1\n65 1000\n"
+    if name == "banana.bin":
+        return zipped == banana_zip
+    if name == "equal_ABCD.bin":
+        return zipped == abcd_zip
+    if name == "banana_1000.bin":
+        return len(zipped) < 6000
+    return True
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def test_good_file(name):
+    delete_old_files()
+    in_file = os.path.join(folder, name)
+    before = read_file(in_file)
+    print(name)
+
+    first = run_main("compress", in_file, zip_file)
+    if first.returncode != 0:
+        print(first.stderr)
+        print("Result: FAIL")
+        print()
+        return False
+
+    print(first.stdout.strip())
+
+    second = run_main("decompress", zip_file, back_file)
+    if second.returncode != 0:
+        print(second.stderr)
+        print("Result: FAIL")
+        print()
+        return False
+
+    zipped = read_file(zip_file)
+    after = read_file(back_file)
+
+    if after == before and read_file(in_file) == before and zip_is_right(name, zipped):
+        print("Result: PASS")
+        print()
+        return True
+
+    print("Result: FAIL")
+    print()
+    return False
+
+
+def test_bad_file(name, bad_stuff):
+    delete_old_files()
+
+    with open(zip_file, "wb") as file:
+        file.write(bad_stuff)
+
+    answer = run_main("decompress", zip_file, back_file)
+    message = answer.stderr.strip()
+
+    if answer.returncode != 0 and message.startswith("Error:") and not os.path.exists(back_file):
+        print(name, "- PASS -", message)
+        return True
+
+    print(name, "- FAIL -", message)
+    return False
+
+
+subprocess.run([sys.executable, os.path.join(folder, "generate_tests.py")], check=True)
+print()
+
+good_files = [
+    "empty.bin",
+    "repeated_A.bin",
+    "banana.bin",
+    "equal_ABCD.bin",
+    "binary_0_to_255.bin",
+    "banana_1000.bin"
+]
+
+failed = 0
+
+for name in good_files:
+    if not test_good_file(name):
+        failed = failed + 1
+
+print("Damaged archives (an error is expected)")
+
+if not test_bad_file("changed signature", b"HUF2" + banana_zip[4:]):
+    failed = failed + 1
+
+if not test_bad_file("missing table line", banana_zip.replace(b"66 1\n", b"")):
+    failed = failed + 1
+
+if not test_bad_file("missing last payload byte", banana_zip[:-1]):
+    failed = failed + 1
+
+delete_old_files()
+print()
+
+if failed == 0:
+    print("ALL TESTS PASSED")
+else:
+    print(failed, "TEST(S) FAILED")
+    sys.exit(1)

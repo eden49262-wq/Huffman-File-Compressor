@@ -1,173 +1,142 @@
-from huffman import construct_tree
+from huffman import construct_tree, counting
 
 
-def read_line(data, position):
-    line_end_here = data.find(b"\n", position)
+def get_line(stuff, place):
+    end_here = place
 
-    if line_end_here == -1:
-        raise ValueError("Incomplete archive header.")
+    while end_here < len(stuff):
+        if stuff[end_here] == 10:
+            return stuff[place:end_here], end_here + 1
+        end_here = end_here + 1
 
-    return data[position:line_end_here], line_end_here + 1
-def parse_number(value, field_name):
-    try:
-        decoded_text = value.decode("ascii")
-    except UnicodeDecodeError:
-        raise ValueError(f"Invalid {field_name}.")
+    raise ValueError("Incomplete archive header.")
 
-    if not decoded_text or not decoded_text.isdigit():
-        raise ValueError(f"Invalid {field_name}.")
 
-    if len(decoded_text) > 1 and decoded_text[0] == "0":
-        raise ValueError(f"Leading zero in {field_name}.")
+def make_number(thing, what_is_it):
+    if not thing.isdigit():
+        raise ValueError(f"Invalid {what_is_it}.")
 
-    return int(decoded_text)
-def read_archive(data):
-    file_id, position_index = read_line(data, 0)
+    num_text = thing.decode("ascii")
 
-    if file_id != b"HUF1":
+    if len(num_text) > 1 and num_text[0] == "0":
+        raise ValueError(f"Leading zero in {what_is_it}.")
+
+    return int(num_text)
+
+
+def read_top_part(stuff):
+    first_line, where_now = get_line(stuff, 0)
+
+    if first_line != b"HUF1":
         raise ValueError("Invalided archive file id.")
 
-    line_size, position_index = read_line(data, position_index)
-    unique_count = parse_number(line_size, "unique byte count counts")
+    second_line, where_now = get_line(stuff, where_now)
+    how_many = make_number(second_line, "unique byte count counts")
 
-    if unique_count > 256:
+    if how_many > 256:
         raise ValueError("Too many unique byte values.")
 
-    frequency_count = {}
-    pre_seen_byte = -1
+    freq_table = {}
+    last_one = -1
 
-    for _ in range(unique_count):
-        line, position_index = read_line(data, position_index)
-        parts = line.split(b" ")
+    for _ in range(how_many):
+        one_line, where_now = get_line(stuff, where_now)
+        two_parts = one_line.split(b" ")
 
-        if len(parts) != 2:
+        if len(two_parts) != 2:
             raise ValueError("Missing or invalid frequency table entry.")
 
-        code = parse_number(parts[0], "byte value")
-        frequency = parse_number(parts[1], "frequency")
+        byte_num = make_number(two_parts[0], "byte value")
+        times = make_number(two_parts[1], "frequency")
 
-        if code > 255 or frequency <= 0:
+        if byte_num > 255 or times <= 0:
             raise ValueError("Invalid frequency table values.")
 
-        if code <= pre_seen_byte:
+        if byte_num <= last_one:
             raise ValueError("Frequency table is not in ascending order.")
 
-        frequency_count[code] = frequency
-        pre_seen_byte = code
+        freq_table[byte_num] = times
+        last_one = byte_num
 
-    return frequency_count, data[position_index:]
-def decompress_file(input_file, output_file):
+    return freq_table, stuff[where_now:]
+
+
+def decompress_file(in_file, out_file):
 
     try:
-        with open(input_file, "rb") as file:
-            raw_archive = file.read()
+        with open(in_file, "rb") as file:
+            all_stuff = file.read()
     except OSError as error:
         raise OSError(f"Cannot read archive: {error}")
 
-    frequencies, payload = read_archive(raw_archive)
+    freqs, the_rest = read_top_part(all_stuff)
 
-    expected_size = sum(frequencies.values())
- 
-    if not frequencies:
-        if payload:
+    total = 0
+    for key in freqs:
+        total = total + freqs[key]
+
+    if not freqs:
+        if the_rest:
             raise ValueError("Unexpected payload in empty archive.")
 
-        restored = b""
+        final_result = b""
 
-    elif len(frequencies) == 1:
-        if payload:
+    elif len(freqs) == 1:
+        if the_rest:
             raise ValueError("Single-byte archive must not have a payload.")
 
-        byte_value = next(iter(frequencies))
-        frequency = frequencies[byte_value]
-
-        restored = bytes([byte_value]) * frequency
+        for only_byte in freqs:
+            times = freqs[only_byte]
+            final_result = bytes([only_byte]) * times
 
     else:
-        root = construct_tree(frequencies)
+        top = construct_tree(freqs)
 
-        lengths = {}
+        all_bits = ""
+        for byte in the_rest:
+            all_bits = all_bits + format(byte, "08b")
 
-        def find_lengths(node, depth):
-            if node.is_leaf():
-                lengths[node.key] = depth
-                return
+        answer = bytearray()
+        now = top
+        bit_place = 0
 
-            if node.left is None or node.right is None:
-                raise ValueError("Invalid Huffman tree.")
+        while len(answer) < total:
+            if bit_place == len(all_bits):
+                raise ValueError(
+                    "Payload ends before all expected bytes are decoded."
+                )
 
-            find_lengths(node.left, depth + 1)
-            find_lengths(node.right, depth + 1)
+            bit = all_bits[bit_place]
+            bit_place = bit_place + 1
 
-        find_lengths(root, 0)
+            if bit == "0":
+                now = now.left
+            else:
+                now = now.right
 
-        useful_bits = sum(
-            frequencies[value] * lengths[value]
-            for value in frequencies
-        )
+            if now.is_leaf():
+                answer.append(now.key)
+                now = top
 
-        expected_payload_size = (useful_bits + 7) // 8
+        left_over = all_bits[bit_place:]
 
-        if len(payload) < expected_payload_size:
-            raise ValueError(
-                "Payload ends before all expected bytes are decoded."
-            )
-
-        if len(payload) > expected_payload_size:
+        if len(left_over) >= 8:
             raise ValueError("Unexpected extra payload bytes.")
 
-        if useful_bits % 8:
-            padding = 8 - (useful_bits % 8)
-            mask = (1 << padding) - 1
+        if "1" in left_over:
+            raise ValueError("Invalid non-zero padding bits.")
 
-            if payload[-1] & mask:
-                raise ValueError("Invalid non-zero padding bits.")
+        check_freqs = counting(answer)
 
-        output = bytearray()
-        current = root
-
-        for i in range(useful_bits):
-            byte = payload[i // 8]
-
-            bit = (byte >> (7 - (i % 8))) & 1
-
-            if bit == 0:
-                current = current.left
-            else:
-                current = current.right
-
-            if current is None:
-                raise ValueError("Invalid encoded bit sequence.")
-
-            if current.is_leaf():
-                output.append(current.key)
-                current = root
-
-                if len(output) > expected_size:
-                    raise ValueError("Decoded too many bytes.")
-
-        if len(output) != expected_size:
-            raise ValueError("Payload ended before decoding was complete.")
-
-        if current is not root:
-            raise ValueError("Payload ended in the middle of a code.")
-
-        actual_frequencies = {}
-
-        for byte in output:
-            actual_frequencies[byte] = (
-                actual_frequencies.get(byte, 0) + 1
-            )
-
-        if actual_frequencies != frequencies:
+        if check_freqs != freqs:
             raise ValueError("Decoded frequencies do not match header.")
 
-        restored = bytes(output)
+        final_result = bytes(answer)
 
     try:
-        with open(output_file, "wb") as file:
-            file.write(restored)
+        with open(out_file, "wb") as file:
+            file.write(final_result)
     except OSError as error:
         raise OSError(f"Cannot write restored file: {error}")
 
-    return len(restored)
+    return len(final_result)
