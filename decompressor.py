@@ -1,4 +1,4 @@
-from huffman import build_tree
+from huffman import construct_tree
 
 
 def read_line(data, position):
@@ -84,13 +84,13 @@ def decompress_file(input_file, output_file):
         restored = bytes([byte_value]) * frequency
 
     else:
-        root = build_tree(frequencies)
+        root = construct_tree(frequencies)
 
         lengths = {}
 
         def find_lengths(node, depth):
             if node.is_leaf():
-                lengths[node.byte_value] = depth
+                lengths[node.key] = depth
                 return
 
             if node.left is None or node.right is None:
@@ -140,7 +140,7 @@ def decompress_file(input_file, output_file):
                 raise ValueError("Invalid encoded bit sequence.")
 
             if current.is_leaf():
-                output.append(current.byte_value)
+                output.append(current.key)
                 current = root
 
                 if len(output) > expected_size:
@@ -171,5 +171,3 @@ def decompress_file(input_file, output_file):
         raise OSError(f"Cannot write restored file: {error}")
 
     return len(restored)
-
-
